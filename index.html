@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulasi Kesetimbangan: N2O4 ⇌ 2NO2</title>
+    <style>
+        :root {
+            --bg-color: #f4f7f6;
+            --panel-bg: #ffffff;
+            --primary: #2c3e50;
+            --secondary: #34495e;
+            --accent: #3498db;
+            --no2-color: rgba(139, 69, 19, 1); /* Coklat pekat */
+            --n2o4-color: rgba(255, 255, 255, 0.1); /* Bening */
+        }
+        
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        
+        body { background-color: var(--bg-color); color: var(--primary); display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+        
+        header { background-color: var(--primary); color: white; padding: 15px; text-align: center; box-shadow: 0 2px 5px rgba(0,0,0,0.1); z-index: 10; }
+        
+        .container { display: flex; flex: 1; padding: 15px; gap: 15px; }
+        
+        .panel { background: var(--panel-bg); border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); flex: 1; display: flex; flex-direction: column; padding: 15px; position: relative; }
+        
+        h2 { font-size: 1.2rem; margin-bottom: 15px; text-align: center; color: var(--secondary); border-bottom: 2px solid var(--accent); padding-bottom: 5px; }
+        
+        /* Makroskopis */
+        .beaker-container { flex: 1; display: flex; justify-content: center; align-items: flex-end; padding-bottom: 20px; }
+        .beaker { width: 150px; height: 250px; border: 4px solid #bdc3c7; border-top: none; border-radius: 0 0 20px 20px; position: relative; overflow: hidden; background: linear-gradient(to right, rgba(255,255,255,0.2), rgba(255,255,255,0.5)); transition: height 0.3s ease; }
+        .gas-fill { width: 100%; height: 100%; transition: background-color 0.5s ease; }
+        
+        /* Submikroskopis */
+        #canvas-container { flex: 1; position: relative; border: 2px solid #ecf0f1; border-radius: 8px; overflow: hidden; background-color: #fafbfc; }
+        canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+        #tooltip { position: absolute; background: rgba(0,0,0,0.8); color: white; padding: 5px 10px; border-radius: 4px; font-size: 12px; pointer-events: none; display: none; z-index: 20; }
+        
+        /* Simbolik */
+        .symbolic-data { display: flex; flex-direction: column; gap: 15px; flex: 1; }
+        .equation { font-size: 1.5rem; text-align: center; font-weight: bold; margin-bottom: 10px; }
+        .data-row { display: flex; justify-content: space-between; font-size: 1.1rem; }
+        .bar-chart { margin-top: 20px; }
+        .bar-container { display: flex; align-items: center; margin: 10px 0; }
+        .bar-label { width: 50px; font-weight: bold; }
+        .bar-track { flex: 1; height: 20px; background: #ecf0f1; border-radius: 10px; overflow: hidden; margin: 0 10px; }
+        .bar-fill { height: 100%; transition: width 0.3s ease; }
+        #bar-n2o4 { background-color: #3498db; }
+        #bar-no2 { background-color: #e67e22; }
+        
+        /* Kontrol */
+        .controls-wrapper { background: var(--panel-bg); padding: 15px; border-top: 1px solid #ddd; display: flex; gap: 20px; align-items: flex-start; }
+        .sliders { display: flex; gap: 20px; flex: 2; }
+        .slider-group { flex: 1; display: flex; flex-direction: column; }
+        .slider-group label { margin-bottom: 5px; font-weight: bold; font-size: 0.9rem; }
+        .buttons { display: flex; gap: 10px; flex: 1; justify-content: flex-end; align-items: center; }
+        button { padding: 8px 15px; border: none; border-radius: 5px; background: var(--accent); color: white; cursor: pointer; font-weight: bold; transition: background 0.2s; }
+        button:hover { background: #2980b9; }
+        
+        .le-chatelier-box { flex: 2; background: #e8f4f8; padding: 10px; border-radius: 5px; border-left: 4px solid var(--accent); font-size: 0.9rem; line-height: 1.4; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Visualisasi Interaktif: Kesetimbangan N₂O₄(g) ⇌ 2NO₂(g)</h1>
+    </header>
+
+    <div class="container">
+        <div class="panel">
+            <h2>Makroskopis</h2>
+            <div class="beaker-container">
+                <div class="beaker" id="beaker">
+                    <div class="gas-fill" id="gasColor"></div>
+                </div>
+            </div>
+            <div style="text-align: center; margin-top: 10px; font-size: 0.9rem;">
+                Warna Gas (Coklat = NO₂, Bening = N₂O₄)
+            </div>
+        </div>
+
+        <div class="panel">
+            <h2>Submikroskopis</h2>
+            <div id="canvas-container">
+                <canvas id="simCanvas"></canvas>
+                <div id="tooltip"></div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <h2>Simbolik</h2>
+            <div class="symbolic-data">
+                <div class="equation">N₂O₄(g) ⇌ 2NO₂(g)</div>
+                <div class="data-row"><span>Molekul N₂O₄:</span> <span id="val-n2o4">0</span></div>
+                <div class="data-row"><span>Molekul NO₂:</span> <span id="val-no2">0</span></div>
+                <div class="data-row"><span>Konsentrasi [N₂O₄]:</span> <span id="val-cn2o4">0.0</span> M</div>
+                <div class="data-row"><span>Konsentrasi [NO₂]:</span> <span id="val-cno2">0.0</span> M</div>
+                <div class="data-row"><span>Nilai K:</span> <span id="val-k">0.0</span></div>
+                
+                <div class="bar-chart">
+                    <div class="bar-container">
+                        <div class="bar-label">N₂O₄</div>
+                        <div class="bar-track"><div class="bar-fill" id="bar-n2o4" style="width: 50%;"></div></div>
+                    </div>
+                    <div class="bar-container">
+                        <div class="bar-label">NO₂</div>
+                        <div class="bar-track"><div class="bar-fill" id="bar-no2" style="width: 50%;"></div></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="controls-wrapper">
+        <div class="sliders">
+            <div class="slider-group">
+                <label>Suhu (<span id="lbl-temp">300</span> K)</label>
+                <input type="range" id="slider-temp" min="200" max="400" value="300">
+            </div>
+            <div class="slider-group">
+                <label>Volume (<span id="lbl-vol">1.0</span> L)</label>
+                <input type="range" id="slider-vol" min="0.5" max="2.0" step="0.1" value="1.0">
+            </div>
+            <div class="slider-group">
+                <label>Tekanan (<span id="lbl-pres">1.0</span> atm)</label>
+                <input type="range" id="slider-pres" min="0.5" max="2.0" step="0.1" value="1.0">
+            </div>
+        </div>
+        
+        <div class="le-chatelier-box" id="le-chatelier-text">
+            Sistem berada dalam keadaan setimbang. Ubah suhu, volume, atau tekanan untuk melihat pergeseran kesetimbangan.
+        </div>
+
+        <div class="buttons">
+            <button id="btn-play">Pause</button>
+            <button id="btn-step" disabled>Step</button>
+            <button id="btn-reset">Reset</button>
+        </div>
+    </div>
+
+    <script>
+        // DOM Elements
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('canvas-container');
+        const tooltip = document.getElementById('tooltip');
+        
+        const sliderTemp = document.getElementById('slider-temp');
+        const sliderVol = document.getElementById('slider-vol');
+        const sliderPres = document.getElementById('slider-pres');
+        
+        const lblTemp = document.getElementById('lbl-temp');
+        const lblVol = document.getElementById('lbl-vol');
+        const lblPres = document.getElementById('lbl-pres');
+        
+        const gasColor = document.getElementById('gasColor');
+        const beaker = document.getElementById('beaker');
+        
+        const valN2O4 = document.getElementById('val-n2o4');
+        const valNO2 = document.getElementById('val-no2');
+        const valCN2O4 = document.getElementById('val-cn2o4');
+        const valCNO2 = document.getElementById('val-cno2');
+        const valK = document.getElementById('val-k');
+        
+        const barN2O4 = document.getElementById('bar-n2o4');
+        const barNO2 = document.getElementById('bar-no2');
+        const lcText = document.getElementById('le-chatelier-text');
+
+        // State Variables
+        let isPlaying = true;
+        let animationId;
+        let molecules = [];
+        const totalAtoms = 120; // Tetap (Hukum Kekekalan Massa)
+        
+        let state = { temp: 300, vol: 1.0, pres: 1.0 };
+        
+        // Resize Canvas
+        function resizeCanvas() {
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // Molecule Class (N2O4 or NO2)
+        class Molecule {
+            constructor(type, x, y) {
+                this.type = type; // 'N2O4' or 'NO2'
+                this.x = x || Math.random() * (canvas.width - 40) + 20;
+                this.y = y || Math.random() * (canvas.height - 40) + 20;
+                this.setSpeed();
+            }
+
+            setSpeed() {
+                const speedMult = Math.sqrt(state.temp / 300) * 2;
+                const angle = Math.random() * Math.PI * 2;
+                this.vx = Math.cos(angle) * speedMult;
+                this.vy = Math.sin(angle) * speedMult;
+            }
+
+            update() {
+                // Update posisi
+                this.x += this.vx;
+                this.y += this.vy;
+
+                // Pantulan dinding (disesuaikan dengan volume)
+                const boundX = canvas.width;
+                const boundY = canvas.height * (state.vol / 2.0); // Simulasi batas atas beaker
+
+                if (this.x < 15) { this.x = 15; this.vx *= -1; }
+                if (this.x > boundX - 15) { this.x = boundX - 15; this.vx *= -1; }
+                if (this.y < canvas.height - boundY + 15) { this.y = canvas.height - boundY + 15; this.vy *= -1; }
+                if (this.y > canvas.height - 15) { this.y = canvas.height - 15; this.vy *= -1; }
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                
+                // Rotasi lambat untuk efek realistis
+                ctx.rotate(Date.now() / 1000 + this.x);
+
+                if (this.type === 'N2O4') {
+                    // Gambar N2O4 (O-N-N-O) - Biru=N, Merah=O
+                    ctx.fillStyle = 'blue';
+                    ctx.beginPath(); ctx.arc(-8, 0, 6, 0, Math.PI*2); ctx.fill(); // N1
+                    ctx.beginPath(); ctx.arc(8, 0, 6, 0, Math.PI*2); ctx.fill();  // N2
+                    
+                    ctx.fillStyle = 'red';
+                    ctx.beginPath(); ctx.arc(-16, -10, 5, 0, Math.PI*2); ctx.fill(); // O1
+                    ctx.beginPath(); ctx.arc(-16, 10, 5, 0, Math.PI*2); ctx.fill();  // O2
+                    ctx.beginPath(); ctx.arc(16, -10, 5, 0, Math.PI*2); ctx.fill();  // O3
+                    ctx.beginPath(); ctx.arc(16, 10, 5, 0, Math.PI*2); ctx.fill();   // O4
+                    
+                    // Ikatan (Garis)
+                    ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 2;
+                    ctx.beginPath(); ctx.moveTo(-8,0); ctx.lineTo(8,0); ctx.stroke(); // N-N
+                } else {
+                    // Gambar NO2 (O-N-O)
+                    ctx.fillStyle = 'blue';
+                    ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI*2); ctx.fill(); // N
+                    
+                    ctx.fillStyle = 'red';
+                    ctx.beginPath(); ctx.arc(-10, -8, 5, 0, Math.PI*2); ctx.fill(); // O1
+                    ctx.beginPath(); ctx.arc(10, -8, 5, 0, Math.PI*2); ctx.fill();  // O2
+                }
+                ctx.restore();
+            }
+        }
+
+        function initMolecules() {
+            molecules = [];
+            // Mulai dengan rasio seimbang
+            for(let i=0; i<15; i++) molecules.push(new Molecule('N2O4'));
+            for(let i=0; i<10; i++) molecules.push(new Molecule('NO2'));
+        }
+
+        // Reaksi Kinetik (Penguraian dan Penggabungan)
+        function processReactions() {
+            // Hitung target keseimbangan berdasarkan suhu (Reaksi Endoterm: N2O4 + Heat ⇌ 2NO2)
+            // Baseline 300K: K = 1. Semakin panas, target NO2 naik.
+            const targetNO2Ratio = Math.min(0.9, Math.max(0.1, (state.temp - 150) / 300));
+            
+            let n2o4Count = molecules.filter(m => m.type === 'N2O4').length;
+            let no2Count = molecules.filter(m => m.type === 'NO2').length;
+            let totalEquiv = n2o4Count + (no2Count / 2); // 1 N2O4 = 2 NO2 secara stoikiometri
+            
+            let currentNO2Ratio = (no2Count / 2) / totalEquiv;
+
+            // Peluang terjadinya reaksi untuk mengejar target kesetimbangan
+            if (currentNO2Ratio < targetNO2Ratio && n2o4Count > 0) {
+                // Reaksi maju: N2O4 -> 2NO2 (Ikatan putus)
+                if (Math.random() < 0.05) {
+                    const idx = molecules.findIndex(m => m.type === 'N2O4');
+                    const mol = molecules[idx];
+                    molecules.splice(idx, 1);
+                    molecules.push(new Molecule('NO2', mol.x - 10, mol.y));
+                    molecules.push(new Molecule('NO2', mol.x + 10, mol.y));
+                }
+            } else if (currentNO2Ratio > targetNO2Ratio && no2Count > 1) {
+                // Reaksi balik: 2NO2 -> N2O4 (Tumbukan dan bergabung)
+                if (Math.random() < 0.05) {
+                    let idx1 = molecules.findIndex(m => m.type === 'NO2');
+                    let mol1 = molecules[idx1];
+                    molecules.splice(idx1, 1);
+                    
+                    let idx2 = molecules.findIndex(m => m.type === 'NO2');
+                    if (idx2 !== -1) {
+                        molecules.splice(idx2, 1);
+                        molecules.push(new Molecule('N2O4', mol1.x, mol1.y));
+                    } else {
+                        molecules.push(mol1); // Kembalikan jika tidak ada pasangan
+                    }
+                }
+            }
+        }
+
+        function updateUI() {
+            let n2o4Count = molecules.filter(m => m.type === 'N2O4').length;
+            let no2Count = molecules.filter(m => m.type === 'NO2').length;
+            
+            // Makroskopis Update
+            let brownIntensity = Math.min(1, no2Count / (n2o4Count * 2 + no2Count + 1));
+            gasColor.style.backgroundColor = `rgba(139, 69, 19, ${brownIntensity * 0.8})`;
+            beaker.style.height = `${(state.vol / 2.0) * 250}px`; // Visualisasi volume
+
+            // Simbolik Update
+            valN2O4.innerText = n2o4Count;
+            valNO2.innerText = no2Count;
+            
+            let cN2O4 = (n2o4Count / state.vol).toFixed(2);
+            let cNO2 = (no2Count / state.vol).toFixed(2);
+            
+            valCN2O4.innerText = cN2O4;
+            valCNO2.innerText = cNO2;
+            
+            // K = [NO2]^2 / [N2O4]
+            let K = cN2O4 > 0 ? (Math.pow(cNO2, 2) / cN2O4).toFixed(3) : "∞";
+            valK.innerText = K;
+
+            // Diagram Batang
+            let maxTotal = 40; // Estimasi maksimal untuk skala
+            barN2O4.style.width = `${(n2o4Count / maxTotal) * 100}%`;
+            barNO2.style.width = `${(no2Count / maxTotal) * 100}%`;
+        }
+
+        // Main Loop
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Gambar batas volume (Plunger)
+            const boundY = canvas.height - (canvas.height * (state.vol / 2.0));
+            ctx.fillStyle = 'rgba(0,0,0,0.05)';
+            ctx.fillRect(0, 0, canvas.width, boundY);
+            ctx.beginPath(); ctx.moveTo(0, boundY); ctx.lineTo(canvas.width, boundY);
+            ctx.strokeStyle = '#7f8c8d'; ctx.lineWidth = 4; ctx.stroke();
+            
+            molecules.forEach(m => {
+                m.update();
+                m.draw();
+            });
+
+            processReactions();
+            updateUI();
+
+            if (isPlaying) {
+                animationId = requestAnimationFrame(animate);
+            }
+        }
+
+        // Interactions & Le Chatelier Explanations
+        function triggerLeChatelier(trigger) {
+            if(trigger === 'temp') {
+                if(state.temp > 300) lcText.innerHTML = "<b>Suhu dinaikkan:</b> Reaksi bersifat endotermik ke arah produk. Kesetimbangan bergeser ke kanan, menghasilkan lebih banyak NO₂ (gas memudar coklat pekat).";
+                else lcText.innerHTML = "<b>Suhu diturunkan:</b> Kesetimbangan bergeser ke kiri (eksotermik), menghasilkan lebih banyak N₂O₄ (gas memudar/bening).";
+            } else if (trigger === 'vol') {
+                if(state.vol > 1.0) lcText.innerHTML = "<b>Volume diperbesar:</b> Tekanan parsial turun. Kesetimbangan bergeser ke sisi dengan jumlah mol gas lebih banyak, yaitu ke arah NO₂.";
+                else lcText.innerHTML = "<b>Volume diperkecil:</b> Kesetimbangan bergeser ke sisi dengan jumlah mol gas lebih sedikit, yaitu ke arah N₂O₄.";
+            } else if (trigger === 'pres') {
+                // Tekanan berbanding terbalik dengan volume dalam simulasi ini
+                state.vol = 1 / (state.pres / 1.0);
+                sliderVol.value = state.vol.toFixed(1);
+                lblVol.innerText = state.vol.toFixed(1);
+                
+                if(state.pres > 1.0) lcText.innerHTML = "<b>Tekanan dinaikkan:</b> Kesetimbangan bergeser ke arah jumlah koefisien gas yang lebih kecil (N₂O₄).";
+                else lcText.innerHTML = "<b>Tekanan diturunkan:</b> Kesetimbangan bergeser ke arah jumlah koefisien gas yang lebih besar (NO₂).";
+            }
+            
+            molecules.forEach(m => m.setSpeed()); // Update kecepatan partikel
+        }
+
+        sliderTemp.addEventListener('input', (e) => { state.temp = e.target.value; lblTemp.innerText = state.temp; triggerLeChatelier('temp'); });
+        sliderVol.addEventListener('input', (e) => { state.vol = parseFloat(e.target.value); lblVol.innerText = state.vol; triggerLeChatelier('vol'); });
+        sliderPres.addEventListener('input', (e) => { state.pres = parseFloat(e.target.value); lblPres.innerText = state.pres; triggerLeChatelier('pres'); });
+
+        // Tooltip interaction
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            let hovered = molecules.find(m => Math.hypot(m.x - x, m.y - y) < 15);
+            if (hovered) {
+                tooltip.style.display = 'block';
+                tooltip.style.left = `${e.clientX + 10}px`;
+                tooltip.style.top = `${e.clientY + 10}px`;
+                if(hovered.type === 'N2O4') tooltip.innerHTML = "<b>Dinitrogen Tetroksida</b><br>Rumus: N₂O₄<br>Atom: 2 N, 4 O";
+                else tooltip.innerHTML = "<b>Nitrogen Dioksida</b><br>Rumus: NO₂<br>Atom: 1 N, 2 O";
+            } else {
+                tooltip.style.display = 'none';
+            }
+        });
+
+        // Controls
+        document.getElementById('btn-play').addEventListener('click', (e) => {
+            isPlaying = !isPlaying;
+            e.target.innerText = isPlaying ? "Pause" : "Play";
+            document.getElementById('btn-step').disabled = isPlaying;
+            if (isPlaying) animate();
+        });
+        
+        document.getElementById('btn-step').addEventListener('click', () => {
+            if (!isPlaying) {
+                molecules.forEach(m => { m.update(); m.draw(); });
+                processReactions(); updateUI();
+            }
+        });
+
+        document.getElementById('btn-reset').addEventListener('click', () => {
+            state = { temp: 300, vol: 1.0, pres: 1.0 };
+            sliderTemp.value = 300; lblTemp.innerText = 300;
+            sliderVol.value = 1.0; lblVol.innerText = 1.0;
+            sliderPres.value = 1.0; lblPres.innerText = 1.0;
+            lcText.innerHTML = "Sistem dikembalikan ke keadaan awal.";
+            initMolecules();
+        });
+
+        // Initialize
+        initMolecules();
+        animate();
+    </script>
+</body>
+</html>
